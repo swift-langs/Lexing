@@ -83,6 +83,9 @@ public struct GrammarLexer: Sendable {
         let lines = LineTable(text: source)
         var utf16Cursor = 0
         var tokens: [LocatedToken] = []
+        // Character offset of `counted.index`, moved forward only, so positions for
+        // unrecognized input cost O(n) over the whole lex instead of O(n) each.
+        var counted = (index: source.startIndex, characters: 0)
 
         while utf16Cursor < totalUTF16 {
             let search = NSRange(location: utf16Cursor, length: totalUTF16 - utf16Cursor)
@@ -133,8 +136,14 @@ public struct GrammarLexer: Sendable {
             let start = String.Index(utf16Offset: utf16Cursor, in: source)
             let end = source.unicodeScalars.index(after: start)
             let raw = String(source[start..<end])
+            if start >= counted.index {
+                counted.characters += source[counted.index..<start].count
+                counted.index = start
+            } else {
+                counted = (start, source[..<start].count)
+            }
             let position = lines.position(
-                at: PositionIndex(source[..<start].count), file: nil
+                at: PositionIndex(counted.characters), file: nil
             )
             let token = Token.error("Unrecognized grammar input '\(raw)'", at: position)
             tokens.append(try Self.locate(token, in: source, over: start..<end))

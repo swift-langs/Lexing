@@ -1,3 +1,4 @@
+import Foundation
 import Grammar
 import Lexing
 import Testing
@@ -19,6 +20,27 @@ extension LexingTestSuite {
                 try Expect.equal(result.tokens.first?.token,
                                  .grammar_terminal(name: "let_keyword", raw: "let"),
                                  "tie resolves in declaration order")
+            }
+            Test("unrecognized input lexes in linear time (security scan F15)") {
+                let lexer = try GrammarLexer(language: language())
+                func best(_ count: Int) throws -> Double {
+                    let source = String(repeating: "#", count: count)
+                    let clock = ContinuousClock()
+                    var best = Double.infinity
+                    for _ in 0..<3 {
+                        let started = clock.now
+                        let result = try lexer.lex(source)
+                        let elapsed = started.duration(to: clock.now)
+                        try Expect.equal(result.diagnostics.count, count, "one error per character")
+                        best = min(best, Double(elapsed.components.seconds)
+                            + Double(elapsed.components.attoseconds) / 1e18)
+                    }
+                    return best
+                }
+                let small = try best(20_000)
+                let large = try best(80_000)
+                let ratio = large / max(small, 1e-6)
+                try Expect.true(ratio < 8, "20k \(small)s, 80k \(large)s, ratio \(ratio)")
             }
             Test("longest match wins at equal lexical priority") {
                 let lexer = try GrammarLexer(language: language())
